@@ -1,0 +1,34 @@
+name: 'prek-lint: pre-commit & prek.toml Supply-Chain Linter'
+description: 'Audit .pre-commit-config.yaml and prek.toml for mutable tag pins, unpinned additional_dependencies, shell RCE hooks, and SARIF 2.1.0 output.'
+author: 'vovanmix-oss'
+branding:
+  icon: 'shield'
+  color: 'orange'
+inputs:
+  config-path:
+    description: 'Path to .pre-commit-config.yaml or prek.toml'
+    required: false
+    default: '.pre-commit-config.yaml'
+  format:
+    description: 'Output format: markdown, json, sarif, or annotations'
+    required: false
+    default: 'annotations'
+  require-sha:
+    description: 'Treat mutable tag rev pins as error (true/false)'
+    required: false
+    default: 'true'
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Run prek-lint
+      shell: bash
+      env:
+        PKL_CFG: ${{ inputs.config-path }}
+        PKL_FMT: ${{ inputs.format }}
+        PKL_SHA: ${{ inputs.require-sha }}
+      run: |
+        set -euo pipefail
+        PYTHONPATH="${{ github.action_path }}/src" python -m prek_lint.cli "$PKL_CFG" --format "$PKL_FMT" $( [ "$PKL_SHA" = "true" ] && echo "--require-sha" || true )

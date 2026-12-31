@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prek-lint"
+version = "0.1.0"
+description = "Zero-dependency supply-chain security and configuration linter for .pre-commit-config.yaml and prek.toml with OASIS SARIF 2.1.0 and GitHub Actions output."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "vovanmix" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["pre-commit", "prek", "supply-chain", "security", "linter", "sarif", "ci"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/vovanmix-oss/prek-lint"
+Repository = "https://github.com/vovanmix-oss/prek-lint"
+Issues = "https://github.com/vovanmix-oss/prek-lint/issues"
+
+[project.scripts]
+prek-lint = "prek_lint.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+prek_lint = ["py.typed"]

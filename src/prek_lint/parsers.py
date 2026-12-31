@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+
+@dataclass
+class HookSpec:
+    id: str
+    line: int
+    alias: str | None = None
+    language: str | None = None
+    entry: str | None = None
+    additional_dependencies: list[str] = field(default_factory=list)
+
+
+@dataclass
+class RepoSpec:
+    repo: str
+    line: int
+    rev: str | None = None
+    rev_line: int | None = None
+    hooks: list[HookSpec] = field(default_factory=list)
+
+
+def _strip_quotes(val: str) -> str:
+    s = val.strip()
+    # Strip trailing YAML comment outside quotes
+    if s and s[0] in ('"', "'"):
+        q = s[0]
+        end = s.find(q, 1)
+        if end != -1:
+            return s[1:end]
+    if " #" in s:
+        s = s.split(" #", 1)[0].strip()
+    return s.strip("'\"")
+
+
+def _parse_inline_list(val: str) -> list[str]:
+    s = val.strip()
+    if not (s.startswith("[") and s.endswith("]")):
+        return []
+    inner = s[1:-1].strip()
+    if not inner:
+        return []
+    return [_strip_quotes(part) for part in inner.split(",") if _strip_quotes(part)]
+
+
+def parse_pre_commit_yaml(text: str) -> list[RepoSpec]:
+    """Zero-dependency line-accurate parser for `.pre-commit-config.yaml`."""
+    repos: list[RepoSpec] = []
+    cur_repo: RepoSpec | None = None
+    cur_hook: HookSpec | None = None
+    in_add_deps = False
+    add_deps_indent = 0
+
+    for idx, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+
+        if in_add_deps:
+            if indent > add_deps_indent and stripped.startswith("- "):
+                if cur_hook is not None:
+                    cur_hook.additional_dependencies.append(_strip_quotes(stripped[2:]))
+                continue
+            in_add_deps = False
+
+        # Match `- repo: ...`
+        m_repo = re.match(r"^-\s*repo:\s*(.+)$", stripped)
+        if m_repo:
+            cur_repo = RepoSpec(repo=_strip_quotes(m_repo.group(1)), line=idx)
+            repos.append(cur_repo)
+            cur_hook = None
+            continue
+
+        if cur_repo is None:
+            continue
+
+        m_rev = re.match(r"^rev:\s*(.+)$", stripped)
+        if m_rev and cur_hook is None:
+            cur_repo.rev = _strip_quotes(m_rev.group(1))
+            cur_repo.rev_line = idx
+            continue
+
+        m_hook = re.match(r"^-\s*id:\s*(.+)$", stripped)
+        if m_hook:
+            cur_hook = HookSpec(id=_strip_quotes(m_hook.group(1)), line=idx)
+            cur_repo.hooks.append(cur_hook)
+            continue
+
+        if cur_hook is not None:
+            m_kv = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$", stripped)
+            if m_kv:
+                key, rest = m_kv.group(1), m_kv.group(2).strip()
+                if key == "alias":
+                    cur_hook.alias = _strip_quotes(rest)
+                elif key == "language":
+                    cur_hook.language = _strip_quotes(rest)
+                elif key == "entry":
+                    cur_hook.entry = _strip_quotes(rest)
+                elif key == "additional_dependencies":
+                    if rest.startswith("["):
+                        cur_hook.additional_dependencies.extend(_parse_inline_list(rest))
+                    elif not rest:
+                        in_add_deps = True
+                        add_deps_indent = indent
+    return repos
+
+
+def _find_line(text: str, needle: str) -> int:
+    for idx, line in enumerate(text.splitlines(), 1):
+        if needle in line:
+            return idx
+    return 1
+
+
+def parse_prek_toml(text: str) -> list[RepoSpec]:
+    """Parses `prek.toml` (`[[repos]]` and `[[repos.hooks]]`) via Python stdlib `tomllib` (or minimal 3.10 fallback)."""
+    try:
+        import tomllib  # Python 3.11+
+
+        data = tomllib.loads(text)
+    except ModuleNotFoundError:
+        data = _minimal_toml_repos(text)
+
+    out: list[RepoSpec] = []
+    for r in data.get("repos", []):
+        if not isinstance(r, dict):
+            continue
+        repo_url = str(r.get("repo", ""))
+        rev = str(r["rev"]) if "rev" in r and r["rev"] is not None else None
+        rspec = RepoSpec(
+            repo=repo_url,
+            line=_find_line(text, repo_url) if repo_url else 1,
+            rev=rev,
+            rev_line=_find_line(text, rev) if rev else None,
+        )
+        for h in r.get("hooks", []):
+            if not isinstance(h, dict) or "id" not in h:
+                continue
+            hid = str(h["id"])
+            rspec.hooks.append(
+                HookSpec(
+                    id=hid,
+                    line=_find_line(text, hid),
+                    alias=str(h["alias"]) if h.get("alias") else None,
+                    language=str(h["language"]) if h.get("language") else None,
+                    entry=str(h["entry"]) if h.get("entry") else None,
+                    additional_dependencies=[str(x) for x in h.get("additional_dependencies", [])],
+                )
+            )
+        out.append(rspec)
+    return out
+
+
+def _minimal_toml_repos(text: str) -> dict[str, object]:
+    repos: list[dict[str, object]] = []
+    cur_repo: dict[str, object] | None = None
+    cur_hook: dict[str, object] | None = None
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s == "[[repos]]":
+            cur_repo = {"hooks": []}
+            repos.append(cur_repo)
+            cur_hook = None
+        elif s == "[[repos.hooks]]" and cur_repo is not None:
+            cur_hook = {}
+            cur_repo["hooks"].append(cur_hook)  # type: ignore[attr-defined]
+        elif "=" in s:
+            k, v = [p.strip() for p in s.split("=", 1)]
+            target = cur_hook if cur_hook is not None else cur_repo
+            if target is not None:
+                if v.startswith("["):
+                    target[k] = _parse_inline_list(v)
+                else:
+                    target[k] = _strip_quotes(v)
+    return {"repos": repos}
