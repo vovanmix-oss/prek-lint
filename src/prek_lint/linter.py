@@ -15,7 +15,7 @@ SHELL_RCE_RE = re.compile(
     r"(?:\b(?:ba|z|k)?sh\s+-c\b|\bpython3?\s+-c\b|\bnode\s+-e\b|\bperl\s+-e\b|\b(?:curl|wget)\b.*\|)",
     re.IGNORECASE,
 )
-PINNED_DEP_RE = re.compile(r"(?:==|@[0-9]|@[a-f0-9]{7,})")
+PINNED_DEP_RE = re.compile(r"(?:==(?![^;,\s]*\*)|@[0-9]|@[a-fA-F0-9]{7,})")
 
 DEPRECATED_REPOS: dict[str, str] = {
     "pre-commit/mirrors-autopep8": "Replaced by astral-sh/ruff-pre-commit",
@@ -23,7 +23,6 @@ DEPRECATED_REPOS: dict[str, str] = {
     "pre-commit/mirrors-yapf": "Archived mirror; use google/yapf or ruff-pre-commit",
     "pre-commit/mirrors-jshint": "Archived mirror; use eslint or biome",
     "pre-commit/mirrors-scss-lint": "Archived mirror; use stylelint",
-    "psf/black": "Consider psf/black-pre-commit-mirror for faster zero-build hook envs",
 }
 
 
@@ -95,8 +94,9 @@ def audit_repos(
                 )
 
             # PKL006: Deprecated / archived mirrors
+            repo_lower = r.repo.lower()
             for slug, advice in DEPRECATED_REPOS.items():
-                if slug in r.repo and slug != "psf/black":
+                if re.search(rf"(?:^|/){re.escape(slug.lower())}(?:\.git|/|\Z)", repo_lower):
                     findings.append(
                         Finding(
                             rule_id="PKL006",
@@ -210,7 +210,7 @@ def findings_to_sarif(findings: list[Finding]) -> dict[str, Any]:
         "version": "2.1.0",
         "runs": [
             {
-                "tool": {"driver": {"name": "prek-lint", "version": "0.1.0", "rules": rules}},
+                "tool": {"driver": {"name": "prek-lint", "version": "0.1.1", "rules": rules}},
                 "results": results,
             }
         ],

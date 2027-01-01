@@ -1,0 +1,20 @@
+# prek-lint
+
+> Zero-dependency supply-chain security and hygiene linter for .pre-commit-config.yaml and prek.toml with SARIF 2.1.0, JSON, Markdown, and GitHub annotations output.
+
+## CLI
+- `prek-lint [config_path ...] [--format markdown|json|sarif|annotations] [--json] [--allow-tags] [-o <out|->]`
+- Exit codes: `0` = no error findings, `1` = error finding(s) detected, `2` = missing input file or invalid arguments.
+
+## Rules
+- `PKL001` (error, warning with `--allow-tags`): missing or mutable `rev` (requires 40/64-char commit SHA).
+- `PKL002` (error): insecure `http` or `git` repo transport.
+- `PKL003` (warning): unpinned or wildcard `additional_dependencies`.
+- `PKL004` (warning): inline shell/interpreter RCE pattern in `entry`.
+- `PKL005` (warning): duplicate unaliased hook ID within the same repo.
+- `PKL006` (warning): deprecated/archived `pre-commit/mirrors-*` repo.
+
+## Python API
+- `audit_config_text(text, *, file_path=".pre-commit-config.yaml", require_sha=True) -> list[Finding]`
+- `audit_config_file(path, *, require_sha=True) -> list[Finding]`
+- `findings_to_sarif(findings) -> dict`

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prek-lint"
-version = "0.1.0"
+version = "0.1.1"
 description = "Zero-dependency supply-chain security and configuration linter for .pre-commit-config.yaml and prek.toml with OASIS SARIF 2.1.0 and GitHub Actions output."
 readme = "README.md"
 license = "MIT"
@@ -36,4 +36,4 @@ prek-lint = "prek_lint.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-prek_lint = ["py.typed"]
+prek_lint = ["py.typed", "llms.txt"]
