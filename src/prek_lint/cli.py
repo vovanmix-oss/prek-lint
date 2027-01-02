@@ -12,6 +12,14 @@ def _escape_gh_annotation(msg: str) -> str:
     return msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def _emit_error(msg: str, json_mode: bool) -> int:
+    if json_mode:
+        sys.stdout.write(json.dumps({"error": msg, "exitCode": 2}, indent=2) + "\n")
+    else:
+        sys.stderr.write(f"Error: {msg}\n")
+    return 2
+
+
 def run_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="prek-lint",
@@ -26,14 +34,17 @@ def run_cli(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     fmt = "json" if args.json else args.format
+    json_mode = fmt == "json"
     req_sha = not args.allow_tags
     all_findings = []
     for p_str in args.inputs:
         p = pathlib.Path(p_str)
         if not p.exists():
-            sys.stderr.write(f"Error: config file not found: {p_str}\n")
-            return 2
-        all_findings.extend(audit_config_file(p, require_sha=req_sha))
+            return _emit_error(f"config file not found: {p_str}", json_mode)
+        try:
+            all_findings.extend(audit_config_file(p, require_sha=req_sha))
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            return _emit_error(f"failed to audit {p_str}: {exc}", json_mode)
 
     if fmt == "sarif":
         out_text = json.dumps(findings_to_sarif(all_findings), indent=2) + "\n"
@@ -61,3 +72,7 @@ def run_cli(argv: list[str] | None = None) -> int:
 
 def main() -> None:
     raise SystemExit(run_cli())
+
+
+if __name__ == "__main__":
+    main()

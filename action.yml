@@ -31,4 +31,10 @@ runs:
         PKL_SHA: ${{ inputs.require-sha }}
       run: |
         set -euo pipefail
-        PYTHONPATH="${{ github.action_path }}/src" python -m prek_lint.cli "$PKL_CFG" --format "$PKL_FMT" $( [ "$PKL_SHA" = "true" ] && echo "--require-sha" || true )
+        EXTRA_ARGS=()
+        if [ "$PKL_SHA" = "false" ]; then
+          EXTRA_ARGS+=(--allow-tags)
+        else
+          EXTRA_ARGS+=(--require-sha)
+        fi
+        PYTHONPATH="${{ github.action_path }}/src" python -m prek_lint.cli "$PKL_CFG" --format "$PKL_FMT" "${EXTRA_ARGS[@]}"

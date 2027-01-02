@@ -25,14 +25,73 @@ class RepoSpec:
 
 def _strip_quotes(val: str) -> str:
     s = val.strip()
-    if s and s[0] in ('"', "'"):
-        q = s[0]
-        end = s.find(q, 1)
-        if end != -1:
-            return s[1:end]
-    if " #" in s:
-        s = s.split(" #", 1)[0].strip()
+    if s and s[0] == '"':
+        out: list[str] = []
+        i = 1
+        while i < len(s):
+            ch = s[i]
+            if ch == "\\" and i + 1 < len(s):
+                out.append(s[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                return "".join(out)
+            out.append(ch)
+            i += 1
+        return s[1:]
+    if s and s[0] == "'":
+        i = 1
+        out_sq: list[str] = []
+        while i < len(s):
+            ch = s[i]
+            if ch == "'" and i + 1 < len(s) and s[i + 1] == "'":
+                out_sq.append("'")
+                i += 2
+                continue
+            if ch == "'":
+                return "".join(out_sq)
+            out_sq.append(ch)
+            i += 1
+        return s[1:]
+    m_comment = re.search(r"[ \t]#", s)
+    if m_comment:
+        s = s[: m_comment.start()].strip()
     return s.strip("'\"")
+
+
+def _split_respecting_quotes(inner: str) -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(inner):
+        ch = inner[i]
+        if quote is not None:
+            if quote == '"' and ch == "\\" and i + 1 < len(inner):
+                buf.append(ch)
+                buf.append(inner[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                if quote == "'" and i + 1 < len(inner) and inner[i + 1] == "'":
+                    buf.append("''")
+                    i += 2
+                    continue
+                quote = None
+            buf.append(ch)
+        else:
+            if ch in ('"', "'"):
+                quote = ch
+                buf.append(ch)
+            elif ch == ",":
+                parts.append("".join(buf))
+                buf = []
+            else:
+                buf.append(ch)
+        i += 1
+    if buf:
+        parts.append("".join(buf))
+    return parts
 
 
 def _parse_inline_list(val: str) -> list[str]:
@@ -42,7 +101,12 @@ def _parse_inline_list(val: str) -> list[str]:
     inner = s[1:-1].strip()
     if not inner:
         return []
-    return [_strip_quotes(part) for part in inner.split(",") if _strip_quotes(part)]
+    result: list[str] = []
+    for part in _split_respecting_quotes(inner):
+        cleaned = _strip_quotes(part)
+        if cleaned:
+            result.append(cleaned)
+    return result
 
 
 def parse_pre_commit_yaml(text: str) -> list[RepoSpec]:
@@ -113,13 +177,14 @@ def parse_pre_commit_yaml(text: str) -> list[RepoSpec]:
 
 
 def _find_key_line_after(lines: list[str], start_line: int, key: str, value: str) -> int:
-    key_re = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    key_re = re.compile(rf"^\s*{re.escape(key)}\s*=\s*(.+)$")
     for idx in range(max(1, start_line), len(lines) + 1):
-        line = lines[idx - 1]
-        if key_re.match(line) and value in line:
+        m = key_re.match(lines[idx - 1])
+        if m and _strip_quotes(m.group(1)) == value:
             return idx
     for idx, line in enumerate(lines, 1):
-        if key_re.match(line) and value in line:
+        m = key_re.match(line)
+        if m and _strip_quotes(m.group(1)) == value:
             return idx
     return max(1, start_line)
 
@@ -136,7 +201,10 @@ def parse_prek_toml(text: str) -> list[RepoSpec]:
     lines = text.splitlines()
     cursor = 1
     out: list[RepoSpec] = []
-    for r in data.get("repos", []):
+    repos_raw = data.get("repos", [])
+    if not isinstance(repos_raw, list):
+        return out
+    for r in repos_raw:
         if not isinstance(r, dict):
             continue
         repo_url = str(r.get("repo", ""))
@@ -152,12 +220,17 @@ def parse_prek_toml(text: str) -> list[RepoSpec]:
             rev=rev,
             rev_line=rev_line,
         )
-        for h in r.get("hooks", []):
+        hooks_raw = r.get("hooks", [])
+        if not isinstance(hooks_raw, list):
+            hooks_raw = []
+        for h in hooks_raw:
             if not isinstance(h, dict) or "id" not in h:
                 continue
             hid = str(h["id"])
             hook_line = _find_key_line_after(lines, cursor, "id", hid)
             cursor = max(cursor, hook_line + 1)
+            deps_raw = h.get("additional_dependencies", [])
+            deps = [str(x) for x in deps_raw] if isinstance(deps_raw, list) else []
             rspec.hooks.append(
                 HookSpec(
                     id=hid,
@@ -165,7 +238,7 @@ def parse_prek_toml(text: str) -> list[RepoSpec]:
                     alias=str(h["alias"]) if h.get("alias") else None,
                     language=str(h["language"]) if h.get("language") else None,
                     entry=str(h["entry"]) if h.get("entry") else None,
-                    additional_dependencies=[str(x) for x in h.get("additional_dependencies", [])],
+                    additional_dependencies=deps,
                 )
             )
         out.append(rspec)

@@ -7,15 +7,16 @@ from typing import Any
 
 from .parsers import RepoSpec, parse_pre_commit_yaml, parse_prek_toml
 
+PACKAGE_VERSION = "0.1.1"
 SARIF_SCHEMA_URL = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 
 LOCAL_TYPES = {"local", "meta", "builtin"}
 IMMUTABLE_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$")
 SHELL_RCE_RE = re.compile(
-    r"(?:\b(?:ba|z|k)?sh\s+-c\b|\bpython3?\s+-c\b|\bnode\s+-e\b|\bperl\s+-e\b|\b(?:curl|wget)\b.*\|)",
+    r"(?:\b(?:ba|z|k)?sh\s+-c\b|\bpython3?\s+-c\b|\bnode\s+-e\b|\bperl\s+-e\b|\bruby\s+-e\b|\b(?:pwsh|powershell)\s+-c\b|\b(?:curl|wget)\b[^|]*\|)",
     re.IGNORECASE,
 )
-PINNED_DEP_RE = re.compile(r"(?:==(?![^;,\s]*\*)|@[0-9]|@[a-fA-F0-9]{7,})")
+PINNED_DEP_RE = re.compile(r"(?:==[^\s;,\[*]+(?![^;,\s]*\*)|@[0-9]+[^\s;,]*|@[a-fA-F0-9]{7,})")
 
 DEPRECATED_REPOS: dict[str, str] = {
     "pre-commit/mirrors-autopep8": "Replaced by astral-sh/ruff-pre-commit",
@@ -68,7 +69,7 @@ def audit_repos(
                     )
                 )
 
-            # PKL001: Mutable rev tag/branch vs full 40-char commit SHA
+            # PKL001: Mutable rev tag/branch vs full 40/64-char commit SHA
             if not r.rev:
                 findings.append(
                     Finding(
@@ -169,7 +170,7 @@ RULES_META = [
     ("PKL002", "Unencrypted or unauthenticated hook repository transport URL", "error"),
     ("PKL003", "Unpinned additional_dependencies package specifier", "warning"),
     ("PKL004", "Inline shell or interpreter execution in hook entry", "warning"),
-    ("PKL005", "Duplicate unaliased hook declaration", "warning"),
+    ("PKL005", "Duplicate unaliased hook declaration within the same repository", "warning"),
     ("PKL006", "Deprecated or archived upstream hook repository", "warning"),
 ]
 
@@ -210,7 +211,7 @@ def findings_to_sarif(findings: list[Finding]) -> dict[str, Any]:
         "version": "2.1.0",
         "runs": [
             {
-                "tool": {"driver": {"name": "prek-lint", "version": "0.1.1", "rules": rules}},
+                "tool": {"driver": {"name": "prek-lint", "version": PACKAGE_VERSION, "rules": rules}},
                 "results": results,
             }
         ],
