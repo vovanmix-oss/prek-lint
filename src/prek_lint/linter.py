@@ -7,7 +7,7 @@ from typing import Any
 
 from .parsers import RepoSpec, parse_pre_commit_yaml, parse_prek_toml
 
-PACKAGE_VERSION = "0.1.1"
+PACKAGE_VERSION = "0.1.2"
 SARIF_SCHEMA_URL = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 
 LOCAL_TYPES = {"local", "meta", "builtin"}
