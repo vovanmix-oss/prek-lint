@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
 
 
@@ -191,11 +192,11 @@ def _find_key_line_after(lines: list[str], start_line: int, key: str, value: str
 
 def parse_prek_toml(text: str) -> list[RepoSpec]:
     """Parses `prek.toml` (`[[repos]]` and `[[repos.hooks]]`) via Python stdlib `tomllib` (or minimal 3.10 fallback)."""
-    try:
-        import tomllib  # Python 3.11+
+    if sys.version_info >= (3, 11):
+        import tomllib
 
-        data = tomllib.loads(text)
-    except ModuleNotFoundError:
+        data: dict[str, object] = tomllib.loads(text)
+    else:
         data = _minimal_toml_repos(text)
 
     lines = text.splitlines()
