@@ -267,15 +267,22 @@ def _minimal_toml_repos(text: str) -> dict[str, object]:
                 pending_list_key = None
                 pending_list_buf = []
             continue
-        if s == "[[repos]]":
-            cur_repo = {"hooks": []}
-            repos.append(cur_repo)
-            cur_hook = None
-        elif s == "[[repos.hooks]]" and cur_repo is not None:
-            cur_hook = {}
-            cur_repo["hooks"].append(cur_hook)  # type: ignore[attr-defined]
+        if s.startswith("["):
+            if s == "[[repos]]":
+                cur_repo = {"hooks": []}
+                repos.append(cur_repo)
+                cur_hook = None
+            elif s == "[[repos.hooks]]" and cur_repo is not None:
+                cur_hook = {}
+                cur_repo["hooks"].append(cur_hook)  # type: ignore[attr-defined]
+            elif (s.startswith("[[") and s.endswith("]]")) or (s.startswith("[") and not s.startswith("[[") and s.endswith("]")):
+                cur_hook = None
+            else:
+                raise ValueError(f"Invalid TOML section header: {s!r}")
         elif "=" in s:
             k, v = [p.strip() for p in s.split("=", 1)]
+            if not k or not v:
+                raise ValueError(f"Invalid TOML assignment: {s!r}")
             target = cur_hook if cur_hook is not None else cur_repo
             if target is not None:
                 if v.startswith("["):
@@ -286,4 +293,8 @@ def _minimal_toml_repos(text: str) -> dict[str, object]:
                         pending_list_buf = [v]
                 else:
                     target[k] = _strip_quotes(v)
+        else:
+            raise ValueError(f"Invalid TOML syntax: {s!r}")
+    if pending_list_key is not None:
+        raise ValueError(f"Unclosed TOML array for key {pending_list_key!r}")
     return {"repos": repos}
